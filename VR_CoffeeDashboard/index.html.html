@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Coffee Shop Orders Dashboard — CSV Upload Enabled</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* prevent text selection during rapid refresh flicker */
+    * { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div class="max-w-7xl mx-auto p-4 md:p-6">
+    <!-- Header -->
+    <header class="flex items-center justify-between gap-4">
+      <div>
+        <h1 class="text-2xl md:text-3xl font-bold tracking-tight">Coffee Shop Orders Dashboard</h1>
+        <p class="text-sm text-slate-600">Live order overview with CSV import (browser‑only) & demo data reset</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <!-- Upload CSV -->
+        <input id="csvInput" type="file" accept=".csv" class="hidden" />
+        <button id="uploadBtn" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-white shadow hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5"><path d="M12 3a1 1 0 0 1 1 1v8.586l2.293-2.293a1 1 0 1 1 1.414 1.414l-4 4a1 1 0 0 1-1.414 0l-4-4A1 1 0 0 1 8.707 10.293L11 12.586V4a1 1 0 0 1 1-1z"/><path d="M4 15a1 1 0 0 1 1 1v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2a1 1 0 1 1 2 0v2a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-2a1 1 0 0 1 1-1z"/></svg>
+          Upload CSV
+        </button>
+        <!-- Reset Data -->
+        <button id="resetBtn" class="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-3 py-2 text-white shadow hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5"><path d="M12 6V3L7 8l5 5V9a5 5 0 1 1-4.546 2.916 1 1 0 1 0-1.808.847A7 7 0 1 0 12 6z"/></svg>
+          Reset Data
+        </button>
+      </div>
+    </header>
+
+    <!-- Import summary banner -->
+    <div id="importBanner" class="hidden mt-4 rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div class="p-4 flex items-start justify-between gap-4">
+        <div class="flex-1">
+          <p id="importSummary" class="text-sm font-medium"></p>
+          <button id="toggleErrors" class="mt-2 text-sm text-indigo-700 hover:underline hidden">Show details</button>
+          <div id="errorListWrap" class="mt-2 hidden">
+            <ul id="errorList" class="list-disc pl-6 text-sm text-slate-700 space-y-1"></ul>
+          </div>
+        </div>
+        <button id="dismissBanner" class="text-slate-500 hover:text-slate-700">✕</button>
+      </div>
+    </div>
+
+    <!-- Summary bar -->
+    <section id="summaryBar" class="mt-6 grid grid-cols-2 md:grid-cols-5 gap-3">
+      <!-- Cards populated by JS -->
+    </section>
+
+    <!-- Alerts panel -->
+    <section class="mt-6">
+      <div class="rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <div class="flex items-center gap-2 mb-2">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5 text-amber-600"><path d="M10.29 3.86a2 2 0 0 1 3.42 0l7.34 12.67A2 2 0 0 1 19.34 20H4.66a2 2 0 0 1-1.71-3.47L10.29 3.86zM12 9a1 1 0 0 0-1 1v3a1 1 0 1 0 2 0v-3a1 1 0 0 0-1-1zm0 7a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg>
+          <h2 class="font-semibold">Alerts</h2>
+        </div>
+        <ul id="alertsList" class="text-sm text-amber-900 space-y-1"></ul>
+      </div>
+    </section>
+
+    <!-- Orders grid -->
+    <section class="mt-6">
+      <div id="ordersGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <!-- Cards populated by JS -->
+      </div>
+    </section>
+
+    <footer class="mt-10 text-center text-xs text-slate-500">No backend. Everything runs in your browser. — CSV mapped by header names (case‑insensitive).</footer>
+  </div>
+
+  <script>
+    // ===== Demo data (resettable) =====
+    const DEMO_ORDERS = [
+      { id: uid(), customer_name: 'Aarav Patel', items: ['Latte'], status: 'waiting', payment_method: 'card', timestamp: isoMinus({minutes: 7}), price_total: 4.80 },
+      { id: uid(), customer_name: 'Maya Rao', items: ['Cappuccino','Croissant'], status: 'in progress', payment_method: 'upi', timestamp: isoMinus({minutes: 11}), price_total: 8.90 },
+      { id: uid(), customer_name: 'Liam Chen', items: ['Americano'], status: 'ready', payment_method: 'cash', timestamp: isoMinus({minutes: 20}), price_total: 3.50 },
+      { id: uid(), customer_name: 'Sara Khan', items: ['Flat White','Muffin'], status: 'waiting', payment_method: 'wallet', timestamp: isoMinus({minutes: 3}), price_total: 7.40 },
+    ];
+
+    let orders = structuredClone(DEMO_ORDERS);
+
+    // ===== Utilities =====
+    function uid(){ return Math.random().toString(36).slice(2,9); }
+    function isoMinus({minutes=0}={}){ return new Date(Date.now() - minutes*60*1000).toISOString(); }
+    function fmtCurrency(n){ return new Intl.NumberFormat(undefined,{style:'currency',currency:'USD',maximumFractionDigits:2}).format(n); }
+    function parseFlexibleTimestamp(s){
+      // Accept ISO8601 or "YYYY-MM-DD HH:MM" (optionally with seconds)
+      if(!s || typeof s !== 'string') return null;
+      let t = s.trim();
+      // If it looks like YYYY-MM-DD HH:MM(:SS) convert space to T
+      if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(t)) t = t.replace(' ', 'T');
+      const d = new Date(t);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    // ===== Rendering =====
+    const summaryBar = document.getElementById('summaryBar');
+    const ordersGrid = document.getElementById('ordersGrid');
+    const alertsList = document.getElementById('alertsList');
+
+    function computeSummary(){
+      const total = orders.length;
+      const byStatus = orders.reduce((acc,o)=>{acc[o.status]=(acc[o.status]||0)+1; return acc;},{})
+      const revenue = orders.reduce((sum,o)=> sum + (Number(o.price_total)||0), 0);
+      return { total, revenue, waiting: byStatus['waiting']||0, inprogress: byStatus['in progress']||0, ready: byStatus['ready']||0, cancelled: byStatus['cancelled']||0 };
+    }
+
+    function renderSummary(){
+      const s = computeSummary();
+      const cards = [
+        { label: 'Total Orders', value: s.total },
+        { label: 'Revenue', value: fmtCurrency(s.revenue) },
+        { label: 'Waiting', value: s.waiting },
+        { label: 'In Progress', value: s.inprogress },
+        { label: 'Ready', value: s.ready }
+      ];
+      summaryBar.innerHTML = cards.map(c=>`
+        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div class="text-xs uppercase tracking-wide text-slate-500">${c.label}</div>
+          <div class="mt-1 text-2xl font-semibold">${c.value}</div>
+        </div>
+      `).join('');
+    }
+
+    function minutesAgo(ts){ const ms = Date.now() - new Date(ts).getTime(); return Math.max(0, Math.round(ms/60000)); }
+
+    function renderAlerts(){
+      const LONG_WAIT_MIN = 10;
+      const longWaiters = orders.filter(o => o.status === 'waiting' && minutesAgo(o.timestamp) >= LONG_WAIT_MIN);
+      alertsList.innerHTML = longWaiters.length
+        ? longWaiters.map(o=>`<li>⏳ <span class="font-medium">${o.customer_name}</span> waiting ${minutesAgo(o.timestamp)} min — items: ${o.items.join(', ')}</li>`).join('')
+        : '<li class="text-amber-700">No alerts right now.</li>';
+    }
+
+    function statusBadge(status){
+      const map = {
+        'waiting': 'bg-slate-200 text-slate-800',
+        'in progress': 'bg-indigo-100 text-indigo-700',
+        'ready': 'bg-emerald-100 text-emerald-700',
+        'cancelled': 'bg-rose-100 text-rose-700',
+      };
+      return `<span class="px-2 py-0.5 text-xs rounded-full ${map[status]||'bg-slate-100'}">${status}</span>`
+    }
+
+    function renderOrders(){
+      const sorted = [...orders].sort((a,b)=> new Date(b.timestamp) - new Date(a.timestamp));
+      ordersGrid.innerHTML = sorted.map(o=>`
+        <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div class="flex items-start justify-between gap-2">
+            <h3 class="font-semibold">${o.customer_name}</h3>
+            ${statusBadge(o.status)}
+          </div>
+          <p class="mt-1 text-sm text-slate-700">${o.items.join(', ')}</p>
+          <div class="mt-3 flex items-center justify-between text-sm text-slate-600">
+            <span>${new Date(o.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
+            <span class="font-medium">${fmtCurrency(o.price_total)}</span>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function renderAll(){
+      renderSummary();
+      renderAlerts();
+      renderOrders();
+    }
+
+    // ===== CSV Parsing & Import =====
+    const VALID_STATUS = new Set(['waiting','in progress','ready','cancelled']);
+    const VALID_PAYMENT = new Set(['cash','card','upi','wallet']);
+
+    function parseCSV(text){
+      // Simple, robust CSV parser for our needs (handles quotes, commas, newlines)
+      // Returns array of objects keyed by header names (case-insensitive mapping happens later)
+      const rows = [];
+      let i=0, field='', row=[], inQuotes=false;
+      function pushField(){ row.push(field); field=''; }
+      function pushRow(){ rows.push(row); row=[]; }
+      while(i < text.length){
+        const c = text[i];
+        if(inQuotes){
+          if(c==='"'){
+            if(text[i+1]==='"'){ field+='"'; i++; } else { inQuotes=false; }
+          } else { field+=c; }
+        } else {
+          if(c==='"'){ inQuotes=true; }
+          else if(c===','){ pushField(); }
+          else if(c==='\n'){ pushField(); pushRow(); }
+          else if(c==='\r'){ /* ignore */ }
+          else { field+=c; }
+        }
+        i++;
+      }
+      // flush last field/row if any
+      if(field!=='' || row.length){ pushField(); pushRow(); }
+      if(rows.length===0) return { headers: [], records: [] };
+      const headers = rows[0].map(h=>h.trim());
+      const records = rows.slice(1).filter(r=> r.length>1 && r.some(v=> String(v).trim()!==''));
+      return { headers, records };
+    }
+
+    function mapHeaders(headers){
+      // Map to canonical names (lowercase, trim)
+      const want = ['customer_name','items','status','payment_method','timestamp','price_total'];
+      const idx = {};
+      headers.forEach((h, i)=>{
+        const key = h.trim().toLowerCase();
+        if(want.includes(key)) idx[key] = i;
+      });
+      return idx;
+    }
+
+    function validateAndTransformRow(rec, idx, rowNum){
+      const errors = [];
+      function pick(name){ const i = idx[name]; return i!=null ? (rec[i] ?? '').toString().trim() : ''; }
+
+      const customer_name = pick('customer_name');
+      const itemsRaw = pick('items');
+      const status = pick('status').toLowerCase();
+      const payment_method = pick('payment_method').toLowerCase();
+      const timestampStr = pick('timestamp');
+      const priceStr = pick('price_total');
+
+      if(!customer_name) errors.push('missing customer_name');
+      if(!itemsRaw) errors.push('missing items');
+      if(!status) errors.push('missing status');
+      if(!payment_method) errors.push('missing payment_method');
+      if(!timestampStr) errors.push('missing timestamp');
+      if(!priceStr) errors.push('missing price_total');
+
+      if(errors.length) return { ok:false, rowNum, reason: errors.join('; ') };
+
+      if(!VALID_STATUS.has(status)) return { ok:false, rowNum, reason:`invalid status: ${status}` };
+      if(!VALID_PAYMENT.has(payment_method)) return { ok:false, rowNum, reason:`invalid payment_method: ${payment_method}` };
+
+      const ts = parseFlexibleTimestamp(timestampStr);
+      if(!ts) return { ok:false, rowNum, reason:'invalid timestamp format' };
+
+      const price = Number(priceStr);
+      if(!Number.isFinite(price)) return { ok:false, rowNum, reason:'non-numeric price_total' };
+
+      const items = itemsRaw.split(',').map(s=>s.trim()).filter(Boolean);
+      if(items.length===0) return { ok:false, rowNum, reason:'items list empty' };
+
+      return {
+        ok:true,
+        value: { id: uid(), customer_name, items, status, payment_method, timestamp: ts.toISOString(), price_total: price }
+      };
+    }
+
+    function importCSVText(text){
+      const { headers, records } = parseCSV(text);
+      if(headers.length===0) return { imported:0, skipped:0, errors:[{rowNum:0, reason:'empty or malformed CSV'}], added:[] };
+      const idx = mapHeaders(headers);
+      const required = ['customer_name','items','status','payment_method','timestamp','price_total'];
+      const missingRequired = required.filter(k=> !(k in idx));
+      if(missingRequired.length){
+        return { imported:0, skipped:records.length, errors:[{rowNum:0, reason:`missing required column(s): ${missingRequired.join(', ')}`}], added:[] };
+      }
+
+      const errors = [];
+      const added = [];
+      records.forEach((rec, i)=>{
+        const rowNum = i+2; // +2 for header and 1-based line numbers
+        const res = validateAndTransformRow(rec, idx, rowNum);
+        if(res.ok){ added.push(res.value); } else { errors.push({rowNum, reason:res.reason}); }
+      });
+
+      return { imported: added.length, skipped: errors.length, errors, added };
+    }
+
+    // ===== Banner / Toast =====
+    const banner = document.getElementById('importBanner');
+    const summaryEl = document.getElementById('importSummary');
+    const toggleErrBtn = document.getElementById('toggleErrors');
+    const errWrap = document.getElementById('errorListWrap');
+    const errList = document.getElementById('errorList');
+    const dismissBtn = document.getElementById('dismissBanner');
+
+    function showImportBanner({imported, skipped, errors}){
+      summaryEl.textContent = `Imported ${imported} orders, skipped ${skipped} invalid rows.`;
+      if(errors && errors.length){
+        toggleErrBtn.classList.remove('hidden');
+        toggleErrBtn.textContent = 'Show details';
+        errWrap.classList.add('hidden');
+        errList.innerHTML = errors.map(e=>`<li>Row ${e.rowNum}: ${escapeHtml(e.reason)}</li>`).join('');
+      } else {
+        toggleErrBtn.classList.add('hidden');
+        errWrap.classList.add('hidden');
+        errList.innerHTML = '';
+      }
+      banner.classList.remove('hidden');
+    }
+
+    function escapeHtml(s){
+      return s.replace(/[&<>\"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+    }
+
+    toggleErrBtn.addEventListener('click', ()=>{
+      const isHidden = errWrap.classList.contains('hidden');
+      errWrap.classList.toggle('hidden');
+      toggleErrBtn.textContent = isHidden ? 'Hide details' : 'Show details';
+    });
+    dismissBtn.addEventListener('click', ()=> banner.classList.add('hidden'));
+
+    // ===== Controls (upload/reset) =====
+    const uploadBtn = document.getElementById('uploadBtn');
+    const csvInput = document.getElementById('csvInput');
+    const resetBtn = document.getElementById('resetBtn');
+
+    uploadBtn.addEventListener('click', ()=> csvInput.click());
+    csvInput.addEventListener('change', (e)=>{
+      const file = e.target.files && e.target.files[0];
+      if(!file) return;
+      if(!file.name.toLowerCase().endsWith('.csv')){
+        showImportBanner({ imported:0, skipped:0, errors:[{rowNum:0, reason:'Please select a .csv file'}] });
+        csvInput.value = '';
+        return;
+      }
+      const fr = new FileReader();
+      fr.onload = () => {
+        const text = fr.result.toString();
+        const result = importCSVText(text);
+        if(result.imported > 0){
+          // Merge into orders
+          orders = orders.concat(result.added);
+          renderAll();
+        } else {
+          // Keep existing data unchanged
+        }
+        showImportBanner(result);
+        csvInput.value = '';
+      };
+      fr.onerror = () => {
+        showImportBanner({ imported:0, skipped:0, errors:[{rowNum:0, reason:'Failed to read the file'}] });
+        csvInput.value = '';
+      };
+      fr.readAsText(file);
+    });
+
+    resetBtn.addEventListener('click', ()=>{
+      orders = structuredClone(DEMO_ORDERS);
+      renderAll();
+      banner.classList.add('hidden');
+    });
+
+    // ===== Auto-refresh (simulate live updates for timestamps/alerts) =====
+    setInterval(()=>{
+      // No server updates, but re-render to update time-based calculations (e.g., long-waiting)
+      renderAll();
+    }, 30_000); // every 30s
+
+    // ===== Initial render =====
+    renderAll();
+
+    // ===== Optional: expose sample CSV to console for convenience =====
+    console.log(`CSV example (3 rows):\ncustomer_name,items,status,payment_method,timestamp,price_total\nPriya Sharma,Latte, waiting, card, 2025-09-24 09:42, 5.50\nOmar Ali,"Americano, Muffin", in progress, cash, 2025-09-24T09:45:00, 8.75\nKim Lee,"Cappuccino, Croissant", ready, upi, 2025-09-24 09:50, 9.20`);
+  </script>
+</body>
+</html>
